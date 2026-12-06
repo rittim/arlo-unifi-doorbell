@@ -1,0 +1,25 @@
+{
+  "enabled": true,
+  "call_targets": [
+    {
+      "name": "Resident 1",
+      "number": "+447700900001",
+      "ring_on_doorbell": true,
+      "allow_inbound": true
+    },
+    {
+      "name": "Resident 2",
+      "number": "+447700900002",
+      "ring_on_doorbell": true,
+      "allow_inbound": true
+    }
+  ],
+  "voicemail_mode": "local_amd",
+  "ring_timeout_sec": 18,
+  "max_call_duration_sec": 180,
+  "cooldown_sec": 30,
+  "doorbell_silent_mode": false,
+  "custom_chime_enabled": false,
+  "custom_chime_tone": "classic",
+  "away_message_enabled": true
+}

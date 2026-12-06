@@ -1,0 +1,14 @@
+WifiCountryCode: "GB"
+VideoAntiFlickerRate: 50
+VideoQualityDefault: "1536sq"
+NotifyRegisteredAndStatusUpdate: true
+NotifyOnMotionAlert: true
+NotifyOnMotionTimeoutAlert: false
+NotifyOnAudioAlert: false
+NotifyOnButtonPressAlert: true
+MotionRecordingWebHookUrl: "http://192.168.1.50:15001/motionDetected"
+AudioRecordingWebHookUrl: "http://192.168.1.50:15001/audioDetected"
+UserRecordingWebHookUrl: "http://192.168.1.50:15001/userStream"
+StatusUpdateWebHookUrl: "http://192.168.1.50:15001/statusUpdated"
+RegistrationWebHookUrl: "http://192.168.1.50:15001/registered"
+ButtonPressWebHookUrl: "http://192.168.1.50:15001/buttonPressed"

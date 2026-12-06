@@ -1,0 +1,9 @@
+api:
+  listen: ":1984"
+rtsp:
+  listen: ":8554"
+webrtc:
+  listen: ":8555"
+streams:
+  arlo_doorbell:
+    - rtsp://127.0.0.1:8556/arlo_high

@@ -1,0 +1,148 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  arlo-cam-api:
+    image: bschrameck/arlo-cam-api:latest
+    container_name: arlo-cam-api
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "14000:4000"
+      - "14100:4100"
+      - "15000:5000"
+    volumes:
+      - ./config/arlo-config.yaml:/opt/arlo-cam-api/config.yaml
+      - ./arlo.db:/opt/arlo-cam-api/arlo.db
+
+  arlo-webhook-bridge:
+    image: python:3.12-slim
+    container_name: arlo-webhook-bridge
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host
+    volumes:
+      - ./scripts/webhook_bridge.py:/app/webhook_bridge.py:ro
+    command: ["python3", "-u", "/app/webhook_bridge.py"]
+
+  mediamtx:
+    image: bluenviron/mediamtx:latest
+    container_name: arlo-mediamtx
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host
+    volumes:
+      - ./config/mediamtx.yml:/mediamtx.yml:ro
+
+  transcoder:
+    image: unifi-cam-proxy-kinda:local
+    container_name: arlo-transcoder
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host
+    depends_on:
+      - mediamtx
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        until ffprobe -v error -rtsp_transport tcp rtsp://127.0.0.1:8556/arlo_doorbell >/dev/null 2>&1; do sleep 2; done &&
+        exec ffmpeg -hide_banner -loglevel warning
+        -fflags +genpts+discardcorrupt -timeout 10000000 -rtsp_transport tcp -i rtsp://127.0.0.1:8556/arlo_doorbell
+        -filter_complex "[0:v]setpts=PTS-STARTPTS,split=3[v1][v2][v3];[v2]scale=960:960[v2s];[v3]scale=640:640[v3s];[0:a:0]aresample=async=1000,asetpts=PTS-STARTPTS,asplit=3[a1][a2][a3]"
+        -map "[v1]" -map "[a1]" -fps_mode passthrough -c:v libx264 -preset fast -profile:v main -pix_fmt yuv420p -x264-params "slices=1:sliced-threads=0:bframes=0:rc-lookahead=0:mbtree=0:repeat-headers=1" -g 30 -keyint_min 30 -sc_threshold 0 -b:v 2600k -maxrate 3000k -bufsize 5200k -c:a pcm_mulaw -ar 8000 -ac 1 -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8556/arlo_high
+        -map "[v2s]" -map "[a2]" -fps_mode passthrough -c:v libx264 -preset fast -profile:v main -pix_fmt yuv420p -x264-params "slices=1:sliced-threads=0:bframes=0:rc-lookahead=0:mbtree=0:repeat-headers=1" -g 30 -keyint_min 30 -sc_threshold 0 -b:v 1100k -maxrate 1400k -bufsize 2200k -c:a pcm_mulaw -ar 8000 -ac 1 -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8556/arlo_med
+        -map "[v3s]" -map "[a3]" -fps_mode passthrough -c:v libx264 -preset fast -profile:v main -pix_fmt yuv420p -x264-params "slices=1:sliced-threads=0:bframes=0:rc-lookahead=0:mbtree=0:repeat-headers=1" -g 30 -keyint_min 30 -sc_threshold 0 -b:v 500k -maxrate 650k -bufsize 1000k -c:a pcm_mulaw -ar 8000 -ac 1 -f rtsp -rtsp_transport tcp rtsp://127.0.0.1:8556/arlo_low
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: arlo-mosquitto
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host
+    volumes:
+      - ./config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  go2rtc:
+    image: alexxit/go2rtc:latest
+    container_name: arlo-go2rtc
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host
+    volumes:
+      - ./config/go2rtc.yaml:/config/go2rtc.yaml
+
+  unifi-cam-proxy:
+    image: unifi-cam-proxy-kinda:local
+    container_name: arlo-unifi-proxy
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host
+    depends_on:
+      - transcoder
+      - go2rtc
+      - mosquitto
+    volumes:
+      - ./client.pem:/client.pem:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        until ffprobe -v error -rtsp_transport tcp rtsp://127.0.0.1:8556/arlo_low >/dev/null 2>&1; do sleep 2; done &&
+        exec unifi-cam-proxy
+        --host ${PROTECT_HOST}
+        --cert /client.pem
+        --token ${PROTECT_TOKEN}
+        --mac ${PROTECT_MAC}
+        --ip ${HOST_LAN_IP}
+        --name "Front Doorbell"
+        --model "UVC G4 Doorbell"
+        --fw-version "5.6.25"
+        frigate
+        --video1 rtsp://127.0.0.1:8556/arlo_high
+        --video2 rtsp://127.0.0.1:8556/arlo_med
+        --video3 rtsp://127.0.0.1:8556/arlo_low
+        --snapshot-url http://127.0.0.1:1984/api/frame.jpeg?src=arlo_doorbell
+        --mqtt-host 127.0.0.1
+        --mqtt-port 1883
+        --mqtt-prefix arlo
+        --frigate-camera front_door
+        --camera-width 1536
+        --camera-height 1536
+        --zone-map '{"front_door": 1}'
+        --doorbell
+        --rtsp-transport tcp
+        --ffmpeg-base-args "-avoid_negative_ts make_zero -fflags +genpts+discardcorrupt -timeout 15000000"
+        --ffmpeg-args "-c:v copy -c:a aac -ar 11025 -ac 1 -b:a 32k"
+
+  talkback:
+    image: unifi-cam-proxy-kinda:local
+    container_name: arlo-talkback
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host
+    environment:
+      - ARLO_IP=${ARLO_IP}
+      - ARLO_SERIAL=${ARLO_SERIAL}
+    volumes:
+      - ./scripts/talkback_bridge.py:/app/talkback_bridge.py:ro
+    entrypoint: ["python3", "-u", "/app/talkback_bridge.py"]
+
+  twilio-bridge:
+    profiles: ["twilio"]
+    image: unifi-cam-proxy-kinda:local
+    container_name: arlo-twilio-bridge
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host
+    env_file:
+      - ./twilio.env
+    environment:
+      - ARLO_IP=${ARLO_IP}
+      - ARLO_SERIAL=${ARLO_SERIAL}
+    volumes:
+      - ./scripts/twilio_bridge.py:/app/twilio_bridge.py:ro
+      - ./config/doorbell_phone_config.json:/app/doorbell_phone_config.json
+      - ./away_message.wav:/app/away_message.wav:ro
+    entrypoint: ["python3", "/app/twilio_bridge.py"]

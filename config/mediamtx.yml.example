@@ -1,0 +1,13 @@
+rtspAddress: :8556
+rtmp: no
+hls: no
+webrtc: no
+srt: no
+paths:
+  arlo_doorbell:
+    source: rtsp://172.14.1.100:554/live
+    sourceOnDemand: no
+    rtspAnyPort: yes
+  arlo_high: {}
+  arlo_med: {}
+  arlo_low: {}

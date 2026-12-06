@@ -1,0 +1,10 @@
+.env
+twilio.env
+client.pem
+arlo.db
+away_message.wav
+config/arlo-config.yaml
+config/mediamtx.yml
+config/doorbell_phone_config.json
+__pycache__/
+*.pyc

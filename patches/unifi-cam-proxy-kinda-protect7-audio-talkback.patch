@@ -1,0 +1,60 @@
+diff --git a/unifi/cams/base.py b/unifi/cams/base.py
+index 1617784..982bb59 100644
+--- a/unifi/cams/base.py
++++ b/unifi/cams/base.py
+@@ -491,6 +491,7 @@ class UnifiCamBase(
+             "ChangeOsdSettings": self.process_osd_settings,
+             "NetworkStatus": self.process_network_status,
+             "ChangeSoundLedSettings": self.process_sound_led_settings,
++            "ChangeTalkbackSettings": self.process_talkback_settings,
+             "ChangeIspSettings": self.process_change_isp_settings,
+             "ChangeAnalyticsSettings": self.process_analytics_settings,
+             "GetRequest": self.process_snapshot_request,
+@@ -506,7 +507,6 @@ class UnifiCamBase(
+             "AnalyticsTest",
+             "UpdateUsernamePassword",
+             "ChangeAudioEventsSettings",
+-            "ChangeTalkbackSettings",
+             "SmartMotionTest",
+             "ChangeClarityZones",
+         }
+diff --git a/unifi/cams/frigate.py b/unifi/cams/frigate.py
+index 333d4a2..ce65995 100644
+--- a/unifi/cams/frigate.py
++++ b/unifi/cams/frigate.py
+@@ -148,6 +148,7 @@ class FrigateCam(FrigateEventHandlerMixin, RTSPCam):
+             **flags,
+             **{
+                 "mic": True,
++                "speaker": True,
+                 "smartDetect": ["person", "vehicle", "animal", "package"],
+             },
+         }
+diff --git a/unifi/cams/handlers/protocol_handlers.py b/unifi/cams/handlers/protocol_handlers.py
+index 7a76118..04c590e 100644
+--- a/unifi/cams/handlers/protocol_handlers.py
++++ b/unifi/cams/handlers/protocol_handlers.py
+@@ -111,6 +111,14 @@ class ProtocolHandlers:
+             },
+         )
+ 
++    async def process_talkback_settings(self: "UnifiCamBase", msg: "AVClientRequest") -> "AVClientResponse":
++        payload = dict(msg.get("payload") or {})
++        payload.setdefault("bindAddr", "0.0.0.0")
++        payload.setdefault("bindPort", 7004)
++        payload.setdefault("enableSpeaker", True)
++        payload.setdefault("quality", 100)
++        return self.gen_response("ChangeTalkbackSettings", msg["messageId"], payload)
++
+     async def process_sound_led_settings(
+         self: "UnifiCamBase", msg: "AVClientRequest"
+     ) -> "AVClientResponse":
+@@ -391,7 +399,7 @@ class ProtocolHandlers:
+                     "quality": 0,
+                     "sampleRate": 11025,
+                     "type": "aac",
+-                    "volume": 0,
++                    "volume": 100,
+                 },
+                 "firmwarePath": "/lib/firmware/",
+                 "video": {
