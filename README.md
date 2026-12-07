@@ -114,9 +114,9 @@ openssl req -x509 -newkey rsa:2048 -keyout client.pem -out client.pem -days 3650
 docker compose up -d
 ```
 
-Optional high-bitrate mode on `AVD1001` (`750 → 1500–2048 kbps`):
+Optional bitrate bump on `AVD1001` (`750 → 1000 kbps`, keeping standard `RA_PARAMS` `minQP: 24–38` / `maxbps: 1228 kbps` so 24 FPS full-colour daylight doesn't overflow the doorbell's RTP buffer):
 ```bash
-curl -X POST http://127.0.0.1:15000/device/<YOUR_SERIAL>/registerset   -H "Content-Type: application/json"   -d '{"VideoOutputResolution":"1536sq","VideoTargetBitrate":1500}'
+curl -X POST http://127.0.0.1:15000/device/<YOUR_SERIAL>/registerset   -H "Content-Type: application/json"   -d '{"VideoOutputResolution":"1536sq","VideoTargetBitrate":1000}'
 ```
 
 ### 4. Optional: Cellular Doorbell Calls via Twilio Media Streams
